@@ -1,68 +1,32 @@
+//Importamos Router de express para crear un conjunto de rutas relacionadas con usuarios
 import { Router } from 'express';
-import { actualizarUsuario, eliminarUsuario, getAllUsers, getBuscarNombre, getUserByEmail, postCrearUsuario } from '../services/usersServices.js';
 
-const router = Router();
+// Importamos los controladores que defimos en services/userServices.js
+import * as userController from '../controllers/usersControllers.js';
 
-router.get('/', getAllUsers);
+//Importamos los validadores para crear un nuevo usuario
+import { createUserValidators, runValidations } from '../Middlewares/validators.js';
 
-router.get('/buscarPorEmail/:email', getUserByEmail);
+//Creamos una instancia de Router
+const router = Router(); 
 
-router.get('/buscarPorNombre/:nombre', async (req, res) =>{
-    const { nombre } = req.params;
-    try {
-        const allUsersByName = await getBuscarNombre(nombre);
-        res.json(allUsersByName);
-    } catch(err) {
-        res.status(500).json({error: err.message });
-    }
-})
+//Ruta para obtener todos los usuarios (GET/ users)
+router.get('/', userController.getObtenerTodosLosUsuarios);
 
-router.post('/', async (req, res) => {
-    try {
-        const {nombre, documento, carnet, email, contrasenia} = req.body;
+//Ruta para obtener un usuario por email (GET/ users/buscarPorEmail/:email)
+router.get('/buscarPorEmail/:email', userController.getObtenerPorEmail);
 
-        const newUser = await postCrearUsuario(nombre, documento, carnet, email, contrasenia);
+//Ruta para obtener un usuario por nombre (GET/ users/buscarPorNombre/:nombre)
+router.get('/buscarPorNombre/:nombre', userController.getBuscarPorNombre);
 
-        res.status(201).json(newUser)
-    } catch (err) {
-        res.status(500).json({error: err.message})
-    }
-    
-});
+//Ruta para crear un nuevo usuario (POST/ users)
+router.post('/', runValidations(createUserValidators), userController.postCrearUsuario);
 
-router.put('/:id_usuario', async (req, res) => {
-    try {
-        const { nombre, documento, carnet, email, contrasenia } = req.body;
-        const { id_usuario } = req.params;
-        const usuario = [nombre, documento, carnet, email, contrasenia, id_usuario];
+//Ruta para actualizar un usuario (PUT/ users/:id_usuario)
+router.put('/', userController.putActualizarUsuario);
 
-        const result = await actualizarUsuario(usuario);
+//Ruta para eliminar un usuario (DELETE/ users/:id_usuario)
+router.delete('/:id_usuario', userController.deleteEliminarUsuario);
 
-        if (result.error) {
-            return res.status(result.status).json({ message: result.error });
-        }
-
-        res.status(200).json({
-            message: 'Usuario actualizado correctamente',
-            usuario: result.data
-        });
-
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
-});
-
-router.delete('/:id_usuario', async (req, res) => {
-    try{
-
-        const { id_usuario } = req.params;
-
-        const result = await eliminarUsuario(id_usuario);
-
-        res.status(200).json(result);
-    }catch (err) {
-        res.status(500).json({ error: err.message});
-    }
-}); 
-
+//Exportamos el router para usarlo en app.js
 export default router;

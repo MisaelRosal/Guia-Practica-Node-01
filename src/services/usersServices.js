@@ -1,90 +1,77 @@
 import {pool} from '../db.js'
 
-export const getAllUsers = async (req, res) => {
-    try{
-        const result = await pool.query('SELECT * FROM doc.usuarios');
-        res.json(result.rows)
-    } catch (err) {
-        res.status(500).json({ error: err.message});
-    }
+// Importamos bcrypt para encriptar las contraseñas de los usuarios, generar hashes y comparar contraseñas
+import bcrypt from 'bcrypt';
+
+//OBTENER TODOS LOS USUARIOS
+export const getAllUsers = async () => {
+    //Ejecutamos consulta SQL
+    const result = await pool.query('SELECT * FROM doc.usuarios');
+    //Devolvemos los resultados
+    return result.rows
 };
 
 //OBTENER USUARIOS POR GMAIL
-
-export const getUserByEmail = async (req, res) =>{
-    const { email } = req.params;
-    try {
-        const result = await pool.query( 'SELECT * FROM doc.usuarios WHERE email = $1', [email]);
-
-        res.json(result.rows);
-
-    } catch (err) {
-        res.status(500).json({error: err.message})
-    }
+export const getUserByEmail = async (email) =>{ 
+    const result = await pool.query( 'SELECT * FROM doc.usuarios WHERE email = $1', [email]);
+    return result.rows;
 };
 
-//OBTENER USUARIO POR NOMBRE
-
-export const getBuscarNombre = async (nombre) => {
-    const buscar = `%${nombre}%`
-
-    const result = await pool.query(
-        "SELECT * FROM doc.usuarios WHERE nombre like $1",[buscar]
-    );
-
+// OBTENER USUARIO POR NOMBRE
+export const getByName = async (nombre) => {
+    const buscar = `%${nombre}%`;
+    const result = await pool.query('SELECT * FROM doc.usuarios WHERE nombre LIKE $1', [buscar]);
     return result.rows;
 };
 
 //CREAR UN NUEVO USUARIO
+export const createUser = async (nombre, documento, carnet, email, contrasenia) => {
+    
+    // Validamos que todos los campos sean proporcionados
+    /*if (!nombre || !documento || !carnet || !email || !contrasenia) {
+        throw new Error('Todos los campos son obligatorios');
+    }*/
+    
+    //Numero de SALT rounds (cost). 10 es un valor razonable para desarrollo, pero en producción podrías usar un valor más alto (p. ej. 12 o 14) para mayor seguridad, aunque aumentará el tiempo de hash.
+    const SALT_ROUNDS = 10;
 
-export const postCrearUsuario = async (nombre, documento, carnet, email, contrasenia) => {
-    try{
+    //Generamos un SALT de bcrypt (hash salado eternamente)
+    //bcrypt.genSaltSycn devuelve el salt de forma sincrona, mientras que bcrypt.genSalt devuelve una promesa (async)
+    const salt = bcrypt.genSaltSync(SALT_ROUNDS);
 
-        const query = `INSERT INTO doc.usuarios
-                      (nombre, documento, carnet, email, contrasenia, bloqueado, ultimo_login, activo)
-                VALUES ($1, $2, $3, $4, $5, 'N', null, 'A') RETURNING *;`
+    //Generamos el hash a partir de la contraseña y el salt
+    const contraseniaHashed = bcrypt.hashSync(contrasenia, salt);
 
-        const result = await pool.query(query, [nombre, documento, carnet, email, contrasenia]);
-
-        return result.rows[0];
-    } catch (err) {
-        throw err;
-    }   
-}
+    // Validamos que el email tenga un formato correcto
+    const query = `INSERT INTO doc.usuarios
+                       (nombre, documento, carnet, email, contrasenia, bloqueado, ultimo_login, activo)
+                 VALUES ($1, $2, $3, $4, $5, 'N', null, 'A') RETURNING *;`;
+    
+    // Ejecutamos la consulta SQL con los parámetros proporcionados
+    const result = await pool.query(query, [nombre, documento, carnet, email, contraseniaHashed]);
+    return result.rows[0];
+};
 
 //ACTUALIZAR USUARIO
-export const actualizarUsuario = async (usuario) => {
+export const updateUser = async (usuario) => {
     const query = `UPDATE doc.usuarios
                    SET nombre=$1, documento=$2, carnet=$3, email=$4, contrasenia=$5
                    WHERE id_usuario=$6
                    RETURNING *;`;
-    try {
         const result = await pool.query(query, usuario);
 
-        if (result.rowCount === 0) {
-            return { error: 'Usuario no encontrado', status: 404 };
-        }
+    if (result.rowCount === 0) throw new Error('Usuario no encontrado');
 
-        return { data: result.rows[0], status: 200 };
-    } catch (err) {
-        // Aquí podrías lanzar el error para que lo atrape el catch del router
-        throw new Error(err.message);
-    }
+    return result.rows[0];
 };
 
-//ELIMINAR USUARIO
+// ELIMINAR USUARIO
+export const deleteUser = async (id_usuario) => {
+    const usuarioAEliminar = await pool.query('SELECT * FROM doc.usuarios WHERE id_usuario=$1', [id_usuario]);
 
-export const eliminarUsuario = async (id_usuario) => {
-    try{
+    if (usuarioAEliminar.rowCount === 0) throw new Error('Usuario no encontrado');
 
-        const usuarioAEliminar = await pool.query('SELECT * FROM doc.usuarios WHERE id_usuario=$1', [id_usuario]);
+    await pool.query('DELETE FROM doc.usuarios WHERE id_usuario=$1', [id_usuario]);
 
-        if (usuarioAEliminar.rowCount === 0) throw new Error('Usuario no encontrado');
-
-        const result = await pool.query('DELETE FROM doc.usuarios WHERE id_usuario=$1', [id_usuario]);
-
-        return { message: 'Usuario eliminado correctamente', usuario: usuarioAEliminar.rows[0]};
-    }   catch (err) {
-        return { error: err.message };
-    }
-};
+    return { message: 'Usuario eliminado correctamente', usuario: usuarioAEliminar.rows[0] };
+}; 
